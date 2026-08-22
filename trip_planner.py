@@ -109,6 +109,13 @@ def plan_trip(destination: str, num_days: int, budget: str, interests: list, use
     # Ask the LLM for a theme per day
     day_themes = get_day_themes(destination, num_days, budget, interests)
 
+    # Cache search_places results per (destination, interest) so a repeated
+    # interest across multiple days doesn't hit the real API again —
+    # this matters a lot for longer trips where interests cycle (e.g. a
+    # 7-day trip with only 2 interests calls search_places 7 times without
+    # this, which can trip the free places API's rate limit).
+    places_cache = {}
+
     days = []
     for day_index in range(num_days):
         day_theme = day_themes[day_index]
@@ -116,8 +123,13 @@ def plan_trip(destination: str, num_days: int, budget: str, interests: list, use
         # Rotate through interests so each day leans on a different one
         interest = interests[day_index % len(interests)] if interests else "sightseeing"
 
-        # Real places search — cap at 4 so a day doesn't end up with 15 stops
-        raw_places = search_places(destination, interest, day_theme)[:4]
+        cache_key = (destination, interest)
+        if cache_key in places_cache:
+            raw_places = places_cache[cache_key]
+        else:
+            # Real places search — cap at 4 so a day doesn't end up with 15 stops
+            raw_places = search_places(destination, interest, day_theme)[:4]
+            places_cache[cache_key] = raw_places
 
         stops = []
         previous_stop = None
