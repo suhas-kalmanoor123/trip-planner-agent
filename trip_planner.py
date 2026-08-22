@@ -3,15 +3,12 @@ trip_planner.py — Core planning function for the Trip Planner hackathon projec
 
 This is YOUR piece: plan_trip().
 
-The following functions are stubbed with realistic dummy data so you can run
-this end-to-end right now. Swap them out for the real teammate implementations
-as they land — the function signatures and return shapes are designed to match
-what's described in the spec, so the swap should be a drop-in replacement.
+All 4 teammate functions are now REAL imports, wired in after everyone's
+PRs merged and passed contract_test.py:
 
-    - search_places()               -> teammate's function
-    - save_preference()             -> teammate's function
-    - get_context()                 -> teammate's function
-    - estimate_transport_and_cost() -> teammate's function
+    - search_places()                            -> places_tool.py (Person 2)
+    - get_context/save_preference/log_day_plan()  -> memory.py (Person 3)
+    - estimate_transport_and_cost()               -> transport.py (Person 4)
 
 Matches the shapes in models.py:
 
@@ -22,8 +19,11 @@ Matches the shapes in models.py:
 
 import os
 import json
-import random
 from groq import Groq
+
+from places_tool import search_places
+from memory import get_context, save_preference, log_day_plan
+from transport import estimate_transport_and_cost
 
 # ---------------------------------------------------------------------------
 # SETUP — put your Groq API key here (or set it as an env var, preferred)
@@ -35,7 +35,11 @@ from groq import Groq
 
 client = Groq()  # reads GROQ_API_KEY from the environment automatically
 
-MODEL = "openai/gpt-oss-120b"  # free-tier Groq model — swap for another Groq model if you like
+MODEL = "openai/gpt-oss-120b"  # free-tier Groq model
+
+# Memory is keyed by user_id in the real memory.py (SQLite-backed).
+# No login system for the hackathon demo, so we use one fixed id for everyone.
+DEFAULT_USER_ID = "hackathon_demo_user"
 
 
 # ---------------------------------------------------------------------------
@@ -44,8 +48,8 @@ MODEL = "openai/gpt-oss-120b"  # free-tier Groq model — swap for another Groq 
 
 def get_day_themes(destination: str, num_days: int, budget: str, interests: list) -> list:
     """
-    Calls Claude to generate a short theme for each day of the trip
-    (e.g. "Day 1: Old Town & History", "Day 2: Food & Markets").
+    Calls the LLM to generate a short theme for each day of the trip
+    (e.g. "Old Town & History", "Food Markets & Local Life").
 
     Returns a list of strings, length == num_days.
     """
@@ -68,8 +72,6 @@ Respond ONLY with a JSON array of {num_days} strings, nothing else. Example:
     )
 
     raw_text = response.choices[0].message.content.strip()
-
-    # Be defensive: strip markdown fences if the model adds them anyway
     cleaned = raw_text.replace("```json", "").replace("```", "").strip()
 
     try:
@@ -78,111 +80,15 @@ Respond ONLY with a JSON array of {num_days} strings, nothing else. Example:
             raise ValueError("Unexpected shape or length from LLM")
         return themes
     except (json.JSONDecodeError, ValueError) as e:
-        # Fallback so the pipeline never crashes on a bad LLM response
         print(f"[get_day_themes] Falling back to generic themes due to: {e}")
         return [f"Day {i + 1} Exploration" for i in range(num_days)]
 
 
 # ---------------------------------------------------------------------------
-# 2. DUMMY: teammate's place-search function
+# MAIN ENTRY POINT
 # ---------------------------------------------------------------------------
 
-def search_places(destination: str, interest: str, day_theme: str) -> list:
-    """
-    FAKE VERSION — teammate will replace this with a real search
-    (e.g. Google Places / Yelp / a vector DB of curated spots).
-
-    Returns a list of dicts shaped like partial Stop info (no cost/transport yet
-    — that gets filled in later by estimate_transport_and_cost).
-    """
-    sample_activities = [
-        ("Local Market Walk", "explore stalls and try street food"),
-        ("Historic Landmark Visit", "see a well-known cultural site"),
-        ("Scenic Viewpoint", "take in panoramic views of the city"),
-        ("Museum Stop", "learn about local history and art"),
-        ("Neighborhood Cafe", "relax with a coffee and people-watch"),
-        ("Guided Walking Tour", "hear stories about the area from a local guide"),
-    ]
-
-    num_stops = random.randint(2, 3)
-    chosen = random.sample(sample_activities, num_stops)
-
-    places = []
-    for i, (name, why) in enumerate(chosen):
-        places.append({
-            "name": f"{name} ({destination})",
-            "time": f"{9 + i * 3}:00",
-            "activity": name,
-            "why": f"Matches your interest in {interest} — {why}, fitting the '{day_theme}' theme",
-            "location": {
-                "lat": round(random.uniform(-90, 90), 4),
-                "lng": round(random.uniform(-180, 180), 4),
-                "address": f"{random.randint(1, 200)} Sample St, {destination}",
-            },
-        })
-    return places
-
-
-# ---------------------------------------------------------------------------
-# 3. DUMMY: teammate's memory functions
-# ---------------------------------------------------------------------------
-
-def get_context(destination: str) -> dict:
-    """
-    FAKE VERSION — teammate will replace this with a real memory/preference
-    lookup (e.g. from a vector store or user profile DB).
-    """
-    return {
-        "past_trips": [],
-        "known_preferences": {
-            "likes_walking": True,
-            "avoids": [],
-        },
-        "notes": f"No prior history found for {destination} (dummy context).",
-    }
-
-
-def save_preference(preference: dict) -> bool:
-    """
-    FAKE VERSION — teammate will replace this with a real write to
-    whatever memory store the team is using.
-    """
-    print(f"[save_preference] (fake) Would save: {preference}")
-    return True
-
-
-# ---------------------------------------------------------------------------
-# 4. DUMMY: teammate's transport/cost estimator
-# ---------------------------------------------------------------------------
-
-def estimate_transport_and_cost(from_stop: dict, to_stop: dict, budget_tier: str) -> dict:
-    """
-    FAKE VERSION — teammate will replace this with a real routing/pricing API
-    (e.g. Google Directions + a pricing model).
-
-    Returns {"transport_mode": str, "cost_estimate": float}
-    """
-    budget_multiplier = {"low": 1.0, "medium": 1.5, "high": 2.5}.get(budget_tier.lower(), 1.5)
-
-    if from_stop is None:
-        # First stop of the day — no transport needed from a previous stop
-        return {
-            "transport_mode": "start of day",
-            "cost_estimate": round(random.uniform(5, 20) * budget_multiplier, 2),
-        }
-
-    mode = random.choice(["walk", "taxi", "public_transit", "rideshare"])
-    base_cost = {"walk": 0.0, "public_transit": 2.5, "taxi": 12.0, "rideshare": 10.0}[mode]
-    cost = round(base_cost * budget_multiplier + random.uniform(0, 3), 2)
-
-    return {"transport_mode": mode, "cost_estimate": cost}
-
-
-# ---------------------------------------------------------------------------
-# MAIN ENTRY POINT — this is the function you're responsible for
-# ---------------------------------------------------------------------------
-
-def plan_trip(destination: str, num_days: int, budget: str, interests: list) -> dict:
+def plan_trip(destination: str, num_days: int, budget: str, interests: list, user_id: str = DEFAULT_USER_ID) -> dict:
     """
     Main entry point for trip planning.
 
@@ -192,8 +98,13 @@ def plan_trip(destination: str, num_days: int, budget: str, interests: list) -> 
         Stop = {"name", "time", "activity", "why", "transport_mode",
                  "cost_estimate", "location"}
     """
-    # Pull any known context/preferences for this destination (memory)
-    context = get_context(destination)
+    # Pull remembered preferences/past plans for this user (real SQLite memory now)
+    context = get_context(user_id)
+
+    # Save this trip's basic preferences so future runs remember them
+    save_preference(user_id, "last_destination", destination)
+    save_preference(user_id, "last_budget", budget)
+    save_preference(user_id, "last_interests", interests)
 
     # Ask the LLM for a theme per day
     day_themes = get_day_themes(destination, num_days, budget, interests)
@@ -205,13 +116,19 @@ def plan_trip(destination: str, num_days: int, budget: str, interests: list) -> 
         # Rotate through interests so each day leans on a different one
         interest = interests[day_index % len(interests)] if interests else "sightseeing"
 
-        # Cap it so a day doesn't end up with 15 stops
+        # Real places search — cap at 4 so a day doesn't end up with 15 stops
         raw_places = search_places(destination, interest, day_theme)[:4]
 
         stops = []
         previous_stop = None
         for stop_index, place in enumerate(raw_places):
-            transport_info = estimate_transport_and_cost(previous_stop, place, budget)
+            if previous_stop is None:
+                # First stop of the day — nothing to travel "from" yet,
+                # so skip calling transport.py (it expects a real previous
+                # location and doesn't handle None).
+                transport_info = {"transport_mode": "start of day", "cost_estimate": 0.0}
+            else:
+                transport_info = estimate_transport_and_cost(previous_stop, place, budget)
 
             # search_places only returns name/location/category/rating —
             # time, activity, and why are scheduling/reasoning concerns,
@@ -229,17 +146,14 @@ def plan_trip(destination: str, num_days: int, budget: str, interests: list) -> 
             stops.append(stop)
             previous_stop = place
 
-        days.append({
+        day = {
             "day_number": day_index + 1,
             "stops": stops,
-        })
+        }
+        days.append(day)
 
-        # Save something to memory for next time (fake for now)
-        save_preference({
-            "destination": destination,
-            "day_theme": day_theme,
-            "interest_used": interest,
-        })
+        # Save this day's plan to real SQLite memory
+        log_day_plan(user_id, day_index + 1, day)
 
     trip_plan = {
         "destination": destination,
