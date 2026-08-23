@@ -41,6 +41,37 @@ MODEL = "openai/gpt-oss-120b"  # free-tier Groq model
 # No login system for the hackathon demo, so we use one fixed id for everyone.
 DEFAULT_USER_ID = "hackathon_demo_user"
 
+# search_places only recognizes a fixed set of category words. Users type all
+# kinds of phrasing ("restaurants", "veg", "temples"), so we map common
+# synonyms to the categories it actually understands before calling it.
+INTEREST_SYNONYMS = {
+    "restaurant": "food", "restaurants": "food", "veg": "food", "vegetarian": "food",
+    "vegan": "food", "eating": "food", "cuisine": "food", "dining": "food", "foodie": "food",
+    "monument": "history", "monuments": "history", "historic monuments": "history",
+    "historical": "history", "heritage": "history", "culture": "history", "historic": "history",
+    "temple": "religious", "temples": "religious", "church": "religious", "churches": "religious",
+    "mosque": "religious", "spiritual": "religious", "religion": "religious",
+    "park": "nature", "parks": "nature", "outdoors": "nature", "garden": "nature", "gardens": "nature",
+    "hiking": "nature", "wildlife": "nature",
+    "club": "nightlife", "clubs": "nightlife", "clubbing": "nightlife", "bar": "nightlife",
+    "bars": "nightlife", "pubs": "nightlife", "party": "nightlife",
+    "mall": "shopping", "malls": "shopping", "market": "shopping", "markets": "shopping",
+    "bazaar": "shopping", "bazaars": "shopping",
+    "museum": "art", "museums": "art", "gallery": "art", "galleries": "art",
+    "beaches": "beach",
+}
+
+
+def normalize_interest(raw_interest: str) -> str:
+    """
+    Maps free-text interest words to the fixed category vocabulary
+    search_places understands. Unrecognized words pass through unchanged —
+    search_places itself falls back to a generic search if it still doesn't
+    recognize the word.
+    """
+    key = raw_interest.strip().lower()
+    return INTEREST_SYNONYMS.get(key, key)
+
 
 # ---------------------------------------------------------------------------
 # 1. LLM CALL — break the trip into day-by-day themes
@@ -120,20 +151,37 @@ def plan_trip(destination: str, num_days: int, budget: str, interests: list, use
     for day_index in range(num_days):
         day_theme = day_themes[day_index]
 
-        # Rotate through interests so each day leans on a different one
-        interest = interests[day_index % len(interests)] if interests else "sightseeing"
+        active_interests = interests if interests else ["sightseeing"]
 
-        cache_key = (destination, interest)
-        if cache_key in places_cache:
-            raw_places = places_cache[cache_key]
-        else:
-            # Real places search — cap at 4 so a day doesn't end up with 15 stops
-            raw_places = search_places(destination, interest, day_theme)[:4]
-            places_cache[cache_key] = raw_places
+        # Spread ~4 stops across all the day's interests instead of giving
+        # the whole day to a single interest (e.g. "food" for 2 interests
+        # means 2 food stops + 2 history stops today, not 4 food stops).
+        stops_per_interest = max(1, 4 // len(active_interests))
+
+        day_places = []  # list of (interest, place) tuples
+        for interest in active_interests:
+            search_interest = normalize_interest(interest)
+            cache_key = (destination, search_interest)
+
+            if cache_key not in places_cache:
+                # Real places search — fetch once per interest, reused across days
+                places_cache[cache_key] = search_places(destination, search_interest, day_theme)
+
+            full_list = places_cache[cache_key]
+            if not full_list:
+                continue
+
+            # Rotate which slice of the cached list we use each day, so a
+            # multi-day trip doesn't show the exact same top result every day
+            offset = (day_index * stops_per_interest) % len(full_list)
+            for i in range(stops_per_interest):
+                day_places.append((interest, full_list[(offset + i) % len(full_list)]))
+
+        day_places = day_places[:4]  # cap total stops per day
 
         stops = []
         previous_stop = None
-        for stop_index, place in enumerate(raw_places):
+        for stop_index, (interest, place) in enumerate(day_places):
             if previous_stop is None:
                 # First stop of the day — nothing to travel "from" yet,
                 # so skip calling transport.py (it expects a real previous

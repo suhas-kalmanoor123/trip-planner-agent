@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waypoint — Autonomous Trip Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-mark">&#9992;</span>
+      <span class="brand-name">WAYPOINT</span>
+    </div>
+    <p class="brand-tag">An autonomous agent that plans, searches, remembers, and books the shape of your trip</p>
+    <div class="how-it-works">
+      <div class="hiw-step">
+        <span class="hiw-num">01</span>
+        <span class="hiw-label">Tell it where &amp; what you're into</span>
+      </div>
+      <span class="hiw-arrow">&#8594;</span>
+      <div class="hiw-step">
+        <span class="hiw-num">02</span>
+        <span class="hiw-label">It plans themes, finds real places</span>
+      </div>
+      <span class="hiw-arrow">&#8594;</span>
+      <div class="hiw-step">
+        <span class="hiw-num">03</span>
+        <span class="hiw-label">Get a full day-by-day itinerary</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="kiosk" aria-label="Trip request form">
+      <div class="kiosk-label">DEPARTURE DETAILS</div>
+      <form id="plan-form">
+        <div class="field">
+          <label for="destination">&#128205; Destination</label>
+          <input type="text" id="destination" name="destination" placeholder="Lisbon, Portugal" autocomplete="off" required>
+        </div>
+
+        <div class="field-row">
+          <div class="field field-narrow">
+            <label for="num_days">&#128197; Days</label>
+            <input type="number" id="num_days" name="num_days" min="1" max="14" value="3" required>
+          </div>
+
+          <div class="field field-narrow">
+            <label for="budget_amount">&#128176; Budget</label>
+            <div class="currency-input">
+              <span class="currency-symbol">&#8377;</span>
+              <input type="number" id="budget_amount" name="budget_amount" min="500" step="500" placeholder="15000" required>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="interests">&#10084; Interests <span class="hint">separate with commas — e.g. food, history, nightlife</span></label>
+          <input type="text" id="interests" name="interests" placeholder="food, history, nightlife" autocomplete="off">
+        </div>
+
+        <button type="submit" id="plan-btn">
+          <span class="btn-label">Plan my trip</span>
+          <span class="btn-arrow">&#8594;</span>
+        </button>
+      </form>
+
+      <div id="status" class="status" hidden></div>
+    </section>
+
+    <section id="empty-state" class="empty-state">
+      <div class="empty-icon">&#9992;</div>
+      <p class="empty-title">Your itinerary will appear here</p>
+      <p class="empty-sub">Fill in the form above and your agent will plan real stops, real routes, and real costs — day by day.</p>
+    </section>
+
+    <section id="results" class="results" hidden aria-live="polite"></section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Built for the Agent Hub track — planning, live search, memory, and autonomous execution in one pass.</p>
+  </footer>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
